@@ -1,4 +1,4 @@
-var C = 'vor-v7', FILES = ['./', 'index.html', 'manifest.json', 'icon.png'];
+var C = 'vor-v8', FILES = ['./', 'index.html', 'manifest.json', 'icon.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(C).then(function (c) { return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (n) { return n !== C && n.indexOf('vor-') === 0; }).map(function (n) { return caches.delete(n); })); }).then(function () { return self.clients.claim(); })); });
 // With signal the newest page is shown at once, so a fix reaches phones on the next open. With none, or a slow one, the copy
