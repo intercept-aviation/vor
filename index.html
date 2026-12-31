@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f2a44"><link rel="manifest" href="manifest.json"><title>VOR Checks</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f2a44"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><title>VOR Checks</title>
 <style>
 body{overflow-anchor:none;margin:0;font-family:system-ui,sans-serif;background:#f4f6f8;color:#16212c;font-size:15px}header{position:sticky;top:0;z-index:1;background:#0f2a44;color:#fff;padding:14px 16px;font-weight:600}
 header small{display:block;font-weight:400;font-size:11px;opacity:.7;letter-spacing:1.2px;text-transform:uppercase}
@@ -9,6 +9,7 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}input,selec
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;height:44px;background:#fff;text-align:left}input::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
 input[type=checkbox]{width:20px;height:20px;flex:none;margin:0}.tick{display:flex;gap:10px;font-weight:400}
 button{display:block;width:100%;font:inherit;font-weight:600;font-size:16px;padding:14px;border-radius:8px;border:0;background:#1f6feb;color:#fff;margin-top:14px}
+.steps{padding-left:20px;line-height:1.5;margin:10px 0}.steps li{margin:8px 0}button:disabled{opacity:.6}
 .lnk{background:none;color:#1f5fbf;font-weight:400;text-decoration:underline;padding:8px;margin:0}
 #top{display:flow-root}.alert{border:1px solid #f5b3ab;background:#fef3f2;color:#912018;border-radius:10px;padding:12px;margin-bottom:12px;line-height:1.45}
 .lb{font-weight:600;font-size:14px;margin:14px 0 6px}.g{display:grid;gap:6px}.g.a{grid-template-columns:repeat(3,1fr)}.g.b{grid-template-columns:repeat(4,1fr)}
@@ -99,10 +100,14 @@ button{display:block;width:100%;font:inherit;font-weight:600;font-size:16px;padd
 // The receiving app's address (apps/vor-inbox/deployment-id.txt).
 var INBOX = window.VOR_INBOX || 'https://script.google.com/macros/s/AKfycbzua2rewd3r6imEMlDbU6DNCVZQw_MqjekU4NWkb-6KAH8Dpz7k39z_XlI85Fu-6sH1/exec';
 var START = '2027-01-01', DAYS = 30;
+// VOR Checks, at the phone setup card (apps/vor-check/deployment-id.txt).
+var APP = 'https://script.google.com/a/macros/interceptaviation.com/s/AKfycbzQGVncvvJGkfPAp9O6hHPolITO2WPMNE5mN72p_68ek4Z60mYWuI2Ew5Ft5CvxDOp9/exec?a=phone';
+var GET = '<p class="muted">No code yet? <a href="' + APP + '" target="_blank" rel="noopener">Get one in VOR Checks</a>, copy it, then come back.</p>';
 // VOR_SIGN_TAP in VOR Checks, which records these words. Change them there first, and keep the old ones known.
 var SIGN = 'By tapping Sign and save, I sign that I made this VOR check.', NUM = /^[-+]?(\d+(\.\d)?|\.\d)$/;
 var KINDS = { vot: ['VOT', 4], ground: ['Ground', 4], airborne: ['Airborne', 6], dual: ['Dual', 4] };
 var C = null, Q = [], FORM = null, DATING = false, BUSY = false;
+var TYPED = '';            // The setup code, so a failed try doesn't empty the box.
 var NOTE = '', MSG = '';   // About the form, until they save; and what the last send answered.
 
 /* ---- kept on the phone ---- */
@@ -164,13 +169,17 @@ function over(c) {
 
 /* ---- screens ---- */
 function setupHtml() {
-  return '<div class="card"><h2>Set up this phone</h2><p class="muted">Needs signal, once. In the VOR Checks app tap "Log checks with no signal" to get a code, then type it here.</p>' +
-    '<label for="code">Code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"><button id="pair">Set up</button>' +
-    '<p class="muted">Add this page to your Home Screen first, and set up the icon. Keep a passcode on your phone: whoever can unlock it can sign as you.</p></div>';
+  // In an iPhone's browser nothing can be set up: the icon keeps its own storage. So it says how to make the icon.
+  // On an iPhone only the Home Screen icon says standalone is true: another browser or an app's own browser may say nothing.
+  if (navigator.standalone === false || (/iPhone|iPad/.test(navigator.userAgent) && navigator.standalone !== true)) return '<div class="card"><h2>First, add the VOR icon</h2><ol class="steps"><li>Tap <b>Share</b> <span aria-hidden="true">(the square with an arrow)</span>. If you don\'t see it, tap <b>\u2022\u2022\u2022</b> first.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open the new <b>VOR Checks</b> icon and tap <b>Paste code</b>.</li></ol>' + GET + '<p class="muted">No "Add to Home Screen"? Open this page in Safari. You can close it after that.</p></div>';
+  return '<div class="card"><h2>Set up this phone</h2><p class="muted">Needs signal, once.</p>' +
+    '<button id="paste">Paste code</button><p class="muted">If your iPhone shows a Paste bubble, tap it.</p><label for="code">Or type the code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" value="' + esc(TYPED) + '"><button id="pair">Set up</button>' + GET +
+    '<p class="muted">Keep a passcode on your phone: whoever can unlock it can sign as you.</p></div>';
 }
 function queueHtml() {
   var waiting = Q.filter(function (x) { return x.state === 'saved'; }).length, h = '';
-  if (waiting) h += '<div class="alert"><b>' + waiting + (waiting > 1 ? ' checks' : ' check') + ' signed, not sent yet.</b><br>Open this icon once you have signal. Nothing else to fill in.</div>';
+  var sending = !!SENDING && navigator.onLine;
+  if (waiting) h += '<div class="alert"><b>' + waiting + (waiting > 1 ? ' checks' : ' check') + (sending ? ' sending now...</b><br>Keep this open for a few seconds.' : ' signed, not sent yet.</b><br>It sends when this icon is open with signal. Nothing else to fill in.') + '</div>';
   return h + Q.map(function (x, i) {
     var words = { saved: 'Signed on this phone, not sent yet', received: x.check.date < START ? 'Sent. It is checked within 30 minutes' : 'Sent. It is recorded within 30 minutes', recorded: 'Recorded', refused: 'Not recorded: ' + x.reason }[x.state];
     // A later check of the same airplane within its limit ends the warning, as in VOR Checks.
@@ -250,7 +259,7 @@ function draw() {
     if (!one && !FORM.kind) FORM.kind = 'dual';
   }
   m.innerHTML = '<div id="top">' + topHtml() + '</div>' + (C ? '<div id="form">' + formHtml() + '</div><button class="lnk" id="again">Set up this phone again</button>' : setupHtml());
-  if (!C) { $('pair').onclick = pair; return; }
+  if (!C) { if ($('pair')) { $('pair').onclick = pair; $('paste').onclick = paste; } return; }
   $('again').onclick = function () { if (confirm('Set up again? Checks not sent yet are lost.')) kv('config', null).then(function () { return kv('queue', []); }).then(function () { C = null; Q = []; FORM = null; NOTE = MSG = ''; render(true); }); };
   Object.keys(FORM).forEach(function (k) {
     var el = $(k);
@@ -266,18 +275,28 @@ function draw() {
 function say(text) { NOTE = text; render(true); window.scrollTo(0, 0); }
 
 /* ---- set up ---- */
+/* One tap with the code copied from VOR Checks. A phone that won't hand over what was copied still takes it in the box. */
+function paste() {
+  var by = function () { say('Press and hold the code box, then tap Paste.'); };
+  if (!navigator.clipboard || !navigator.clipboard.readText) return by();
+  navigator.clipboard.readText().then(function (t) {
+    var code = String(t).replace(/\D/g, '');
+    if (code.length !== 6) return say('No code copied yet. Get one in VOR Checks and tap Copy code.');
+    $('code').value = code; pair();
+  }, by);
+}
 function pair() {
   var code = $('code').value.replace(/\D/g, ''), pairKeys;
-  // An iPhone keeps the icon's storage apart from Safari's, and may clear Safari's after a week.
-  if (navigator.standalone === false) return say('Add this page to your Home Screen first, then open the icon and set it up there.');
+  TYPED = code;
   if (code.length !== 6) return say('Type the 6-digit code.');
-  $('pair').disabled = true;
+  $('pair').disabled = true; $('pair').textContent = 'Setting up...';
   // The private key can't be read out again, not even by this page: it can only sign.
   crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, false, ['sign', 'verify'])
     .then(function (k) { pairKeys = k; return crypto.subtle.exportKey('jwk', k.publicKey); })
     .then(function (jwk) { return post({ do: 'pair', code: code, key: jwk.n }); })
     .then(function (r) {
       if (!r.ok) return say(r.error);
+      TYPED = '';
       C = { phoneId: r.phoneId, name: r.name, planes: r.planes, key: pairKeys.privateKey }; Q = []; FORM = blank();
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       return kv('config', C).then(function () { return kv('queue', Q); }).then(render);
@@ -343,6 +362,7 @@ function send() {
       return mark(x.check.request, r.state, r.reason).then(one);
     });
   };
+  var waiting = Q.some(function (y) { return y.state === 'saved'; });
   SENDING = one().then(function () {
     return post({ do: 'status', phoneId: C.phoneId, requests: Q.filter(function (x) { return x.state === 'received'; }).map(function (x) { return x.check.request; }) }).then(function (r) {
       if (!r.ok) { MSG = r.error; return; }
@@ -356,11 +376,14 @@ function send() {
     else if (C) render();   // not over a setup code being typed
     if (AGAIN) { AGAIN = false; return send(); }
   });
+  if (waiting && $('top')) hold(function () { $('top').innerHTML = topHtml(); });
   return SENDING;
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 window.addEventListener('online', send);
+// Signal that comes back weak says nothing more, so a signed check still waiting is tried again while the page is open.
+setInterval(function () { if (!document.hidden && !SENDING && Q.some(function (y) { return y.state === 'saved'; })) send(); }, 30000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) { newDay(); send(); } });
 Promise.all([kv('config'), kv('queue')]).then(function (r) {
   C = r[0] || null; Q = r[1] || []; FORM = blank(); render(); send();
