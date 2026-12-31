@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f2a44"><link rel="manifest" href="manifest.json"><title>VOR Checks</title>
 <style>
-body{margin:0;font-family:system-ui,sans-serif;background:#f4f6f8;color:#16212c;font-size:15px}header{position:sticky;top:0;z-index:1;background:#0f2a44;color:#fff;padding:14px 16px;font-weight:600}
+body{overflow-anchor:none;margin:0;font-family:system-ui,sans-serif;background:#f4f6f8;color:#16212c;font-size:15px}header{position:sticky;top:0;z-index:1;background:#0f2a44;color:#fff;padding:14px 16px;font-weight:600}
 header small{display:block;font-weight:400;font-size:11px;opacity:.7;letter-spacing:1.2px;text-transform:uppercase}
 main{padding:12px;max-width:560px;margin:auto}.card{background:#fff;border:1px solid #dde3ea;border-radius:10px;padding:14px;margin-bottom:12px}
 label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}input,select{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px;border:1px solid #c3ccd6;border-radius:7px;background:#fff;min-width:0}
@@ -10,7 +10,12 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 input[type=checkbox]{width:20px;height:20px;flex:none;margin:0}.tick{display:flex;gap:10px;font-weight:400}
 button{display:block;width:100%;font:inherit;font-weight:600;font-size:16px;padding:14px;border-radius:8px;border:0;background:#1f6feb;color:#fff;margin-top:14px}
 .lnk{background:none;color:#1f5fbf;font-weight:400;text-decoration:underline;padding:8px;margin:0}
-.alert{border:1px solid #f5b3ab;background:#fef3f2;color:#912018;border-radius:10px;padding:12px;margin-bottom:12px;line-height:1.45}
+#top{display:flow-root}.alert{border:1px solid #f5b3ab;background:#fef3f2;color:#912018;border-radius:10px;padding:12px;margin-bottom:12px;line-height:1.45}
+.lb{font-weight:600;font-size:14px;margin:14px 0 6px}.g{display:grid;gap:6px}.g.a{grid-template-columns:repeat(3,1fr)}.g.b{grid-template-columns:repeat(4,1fr)}
+.pk{margin:0;padding:11px 2px;min-height:46px;font-size:15px;font-weight:400;background:#fff;color:#16212c;border:1px solid #c3ccd6;border-radius:7px}.pk small{display:block;font-size:11px;margin-top:1px;color:#66778a}
+.pk.due{border-color:#e3897d}.pk.due small{color:#b42318;font-weight:600}.pk.on{background:#0f2a44;color:#fff;border-color:#0f2a44}.pk.on small{color:#fff}
+.live{font-weight:600;font-size:14px;line-height:20px;min-height:20px;margin-top:6px;color:#16794c}.live.no{color:#b42318}.when{display:flex;justify-content:space-between;align-items:center;margin-top:14px}.when .lnk{width:auto;font-size:15px;padding-right:0}
+.sign{border:1px solid #dde3ea;border-radius:9px;padding:12px;background:#f9fafb;margin-top:14px;font-size:14px;line-height:1.45}.sign button{margin-top:12px}
 .muted{color:#66778a;font-size:13px;line-height:1.45}h2{font-size:18px;margin:0}
 </style>
 <!-- Phone date boxes: identical on every page with a date or time box. Master: shared/dates.html (node scripts/shared.js). -->
@@ -20,6 +25,21 @@ button{display:block;width:100%;font:inherit;font-weight:600;font-size:16px;padd
  * picked are held back and passed on once, when the picker closes. Everything a script changes goes through as usual. */
 (function () {
   if (!(/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) return;
+  /* An iPhone draws an empty date box as a blank one, so it says what it is for. A page can fill or empty a box with no
+   * event (a redraw, or a script setting its value), so both of those are watched too. */
+  if (document.createElement && window.HTMLInputElement) {
+    var mark = function (t) { if (t && t.tagName === 'INPUT' && t.type === 'date') t.classList.toggle('ia-nodate', !t.value); };
+    var markAll = function () { document.querySelectorAll('input[type=date]').forEach(mark); };
+    var css = document.createElement('style');
+    css.textContent = 'input[type=date].ia-nodate:not(:disabled):not([readonly])::before { content: "Pick a date"; color: #8a93a3; }';
+    (document.head || document.documentElement).appendChild(css);
+    var own = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+    Object.defineProperty(window.HTMLInputElement.prototype, 'value', { configurable: true, enumerable: own.enumerable, get: own.get,
+      set: function (v) { own.set.call(this, v); mark(this); } });
+    ['input', 'change'].forEach(function (n) { window.addEventListener(n, function (ev) { mark(ev.target); }, true); });
+    new window.MutationObserver(markAll).observe(document.documentElement, { childList: true, subtree: true });
+    markAll();
+  }
   var box = null, was = '', at = null, held = false, passing = false, watch = null, focused = false;
   // A page can redraw while the picker is open (another field's save coming back). What was picked then goes to the new box.
   function replacement() {
@@ -79,9 +99,11 @@ button{display:block;width:100%;font:inherit;font-weight:600;font-size:16px;padd
 // The receiving app's address (apps/vor-inbox/deployment-id.txt).
 var INBOX = window.VOR_INBOX || 'https://script.google.com/macros/s/AKfycbzua2rewd3r6imEMlDbU6DNCVZQw_MqjekU4NWkb-6KAH8Dpz7k39z_XlI85Fu-6sH1/exec';
 var START = '2027-01-01', DAYS = 30;
-var SIGN = 'I made this VOR check. Checking this box and saving is my electronic signature.';
-var KINDS = { vot: ['VOT', 4], ground: ['Ground', 4], airborne: ['Airborne', 6], dual: ['Dual (VOR 1 against VOR 2)', 4] };
-var C = null, Q = [], FORM = null, MSG = '', BUSY = false;
+// VOR_SIGN_TAP in VOR Checks, which records these words. Change them there first, and keep the old ones known.
+var SIGN = 'By tapping Sign and save, I sign that I made this VOR check.', NUM = /^[-+]?(\d+(\.\d)?|\.\d)$/;
+var KINDS = { vot: ['VOT', 4], ground: ['Ground', 4], airborne: ['Airborne', 6], dual: ['Dual', 4] };
+var C = null, Q = [], FORM = null, DATING = false, BUSY = false;
+var NOTE = '', MSG = '';   // About the form, until they save; and what the last send answered.
 
 /* ---- kept on the phone ---- */
 var DB;
@@ -111,7 +133,7 @@ function post(body) {
 
 /* ---- signing: the same list, in the same order, as phoneText_ in PhoneSign.gs ---- */
 function textOf(phoneId, c) {
-  return JSON.stringify(['vor-check-1', String(phoneId), c.request, c.aircraftId, c.date, c.kind, c.place, c.vor1, c.vor2, c.skip1 === true, c.skip2 === true, c.difference, c.signedAt]
+  return JSON.stringify(['vor-check-2', String(phoneId), c.request, c.aircraftId, c.date, c.kind, c.place, c.vor1, c.vor2, c.skip1 === true, c.skip2 === true, c.difference, c.signedAt, c.words]
     .map(function (v) { return typeof v === 'boolean' ? v : String(v === undefined || v === null ? '' : v); }));
 }
 function b64(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
@@ -120,15 +142,18 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function 
 function day(d) { d = d || new Date(); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); }
 function addDays(s, n) { var d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function nice(s) { return new Date(s + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }); }
+function short(s) { return nice(s).replace(/, \d+$/, ''); }
 function $(id) { return document.getElementById(id); }
-function blank() { return { aircraftId: '', date: day(), kind: '', place: '', vor1: '', vor2: '', skip1: false, skip2: false, difference: '', signed: false }; }
+function blank() { DATING = false; NOTE = ''; return { aircraftId: '', date: day(), kind: 'dual', place: '', vor1: '', vor2: '', skip1: false, skip2: false, difference: '' }; }
+function started() { return !!FORM && (DATING || FORM.kind !== 'dual' || FORM.skip1 || FORM.skip2 || ['aircraftId', 'place', 'vor1', 'vor2', 'difference'].some(function (k) { return FORM[k] !== ''; })); }
 var DRAWN = day();
 // An icon stays open for days: the date filled in is then an old one.
 function newDay() {
   if (!C || !FORM || DRAWN === day()) return false;
-  DRAWN = day(); FORM.date = DRAWN; FORM.signed = false;
-  MSG = 'It is a new day. Look at the date of the check, then sign.';
-  render(); return true;
+  DRAWN = day();
+  if (!started()) { FORM = blank(); render(); return false; }
+  FORM.date = ''; NOTE = 'It is a new day. Enter the date of the check, then sign.';
+  render(true); return true;
 }
 
 /* The limit a signed check is over, or 0: the same test as VOR Checks (over the limit, not on it). */
@@ -154,39 +179,91 @@ function queueHtml() {
       (lim ? '<div><b>' + esc(x.tail) + ': don\'t use VOR under IFR.</b><br>The check was over the limit of ' + lim + '°. Write it up as a squawk in FSP.</div>' : '') + '<div class="muted">' + esc(words) + '</div></div>';
   }).reverse().join('');
 }
+var LIST = [];   // The airplanes the form was drawn with. A newer list waits until the form is empty, or save() says so.
+function chosen() { return LIST.filter(function (x) { return x.id === FORM.aircraftId; })[0]; }
+/** Under an airplane's tail: whether it needs a check, as far as this phone knows. */
+function planeNote(x) {
+  if (day() < START) return ['', ''];
+  // The newest one signed here that VOR Checks hasn't recorded yet, unless the app knows a newer one.
+  var y = Q.filter(function (z) { return z.check.aircraftId === x.id && (z.state === 'saved' || z.state === 'received'); }).sort(function (a, b) { return a.check.date + a.check.signedAt < b.check.date + b.check.signedAt ? 1 : -1; })[0];
+  var until = y && addDays(y.check.date, DAYS);
+  x = C.planes.filter(function (z) { return z.id === x.id; })[0] || x;
+  if (y && until >= (x.through || '')) return over(y.check) || until < day() ? ['Due', 'due'] : ['Signed', ''];
+  return !x.through || x.through < day() ? ['Due', 'due'] : ['to ' + short(x.through), ''];
+}
 function formHtml() {
-  var f = FORM, p = C.planes.filter(function (x) { return x.id === f.aircraftId; })[0], one = p && p.one;
-  var opt = function (v, t, on) { return '<option value="' + esc(v) + '"' + (on === v ? ' selected' : '') + '>' + esc(t) + '</option>'; };
-  var field = function (k, label, extra) { return '<label for="' + k + '">' + label + '</label><input id="' + k + '" value="' + esc(f[k]) + '" ' + (extra || '') + '>'; };
+  var f = FORM, p = chosen(), one = p && p.one, dual = f.kind === 'dual';
+  var pick = function (a, v, html, on, cls) { return '<button type="button" class="pk' + (cls ? ' ' + cls : '') + (on ? ' on' : '') + '" aria-pressed="' + !!on + '" data-' + a + '="' + esc(v) + '">' + html + '</button>'; };
+  var box = function (k, label, extra) { return '<label for="' + k + '">' + label + '</label><input id="' + k + '" value="' + esc(f[k]) + '" autocomplete="off" ' + (extra || '') + '>'; };
   var h = day() < START ? '<div class="alert"><b>Test only until ' + esc(nice(START)) + '.</b><br>What you sign now is sent, then refused, and no VOR record is made.</div>' : '';
-  h += '<div class="card"><h2>Log a VOR check</h2>';
-  h += '<label for="aircraftId">Airplane</label><select id="aircraftId">' + opt('', 'Pick one', f.aircraftId) + C.planes.map(function (x) { return opt(x.id, x.tail, f.aircraftId); }).join('') + '</select>';
-  h += field('date', 'Date of the check', 'type="date"') + field('place', 'Place', 'placeholder="Airport or checkpoint" maxlength="80"');
-  h += '<label for="kind">Type of check</label><select id="kind">' + opt('', 'Pick one', f.kind) + Object.keys(KINDS).filter(function (k) { return !(one && k === 'dual'); }).map(function (k) { return opt(k, KINDS[k][0] + ', limit ' + KINDS[k][1] + '°', f.kind); }).join('') + '</select>';
-  if (f.kind === 'dual') h += field('difference', 'Difference between VOR 1 and VOR 2 (degrees)', 'inputmode="decimal"');
-  else if (one) h += field('vor1', 'VOR error (degrees)', 'inputmode="text" autocomplete="off" placeholder="-1 or 2"');
+  h += '<div class="card"><h2>Log a VOR check</h2><div class="lb">Airplane</div><div class="g a">';
+  // Always in the same order, so nobody taps the one that used to be there.
+  h += LIST.slice().sort(function (a, b) { return a.tail < b.tail ? -1 : 1; }).map(function (x) { var n = planeNote(x); return pick('plane', x.id, esc(x.tail) + (n[0] ? '<small>' + esc(n[0]) + '</small>' : ''), f.aircraftId === x.id, n[1]); }).join('') + '</div>';
+  h += '<div class="lb">Type of check</div><div class="g ' + (one ? 'a' : 'b') + '">' + ['dual', 'airborne', 'ground', 'vot'].filter(function (k) { return !(one && k === 'dual'); }).map(function (k) { return pick('kind', k, KINDS[k][0], f.kind === k); }).join('') + '</div>';
+  if (dual) h += box('difference', 'Degrees apart', 'inputmode="decimal" placeholder="2"');
+  else if (one && f.kind) h += box('vor1', 'VOR error (degrees)', 'inputmode="text" placeholder="-1 or 2"');
   else if (f.kind) [1, 2].forEach(function (n) {
-    h += field('vor' + n, 'VOR ' + n + ' error (degrees)', 'inputmode="text" autocomplete="off" placeholder="-1 or 2"' + (f['skip' + n] ? ' disabled' : '')) + '<label class="tick"><input type="checkbox" id="skip' + n + '"' + (f['skip' + n] ? ' checked' : '') + '>VOR ' + n + ' not checked</label>';
+    h += box('vor' + n, 'VOR ' + n + ' error (degrees)', 'inputmode="text" placeholder="-1 or 2"' + (f['skip' + n] ? ' disabled' : '')) + '<label class="tick"><input type="checkbox" id="skip' + n + '"' + (f['skip' + n] ? ' checked' : '') + '>VOR ' + n + ' not checked</label>';
   });
-  h += '<label class="tick"><input type="checkbox" id="signed"' + (f.signed ? ' checked' : '') + '><span>' + esc(SIGN) + '</span></label><p class="muted">Signing as ' + esc(C.name) + '.</p><button id="save">Sign and save</button></div>';
+  h += '<div class="live" id="live" aria-live="polite"></div>' + box('place', 'Place', 'maxlength="80" autocapitalize="characters" placeholder="Identifier, such as KSPB"');
+  // Today unless they say otherwise. Blank on a new day, so they look at it.
+  h += DATING || f.date !== day() ? '<label for="date">Date of the check</label><input id="date" type="date" value="' + esc(f.date) + '">'
+    : '<div class="when"><span><b>Made today</b>, ' + esc(short(f.date)) + '</span><button type="button" class="lnk" id="redate">Change date</button></div>';
+  h += '<div class="sign">' + esc(SIGN) + '<br><b>' + esc(C.name) + '</b>' + (p ? ', for <b>' + esc(p.tail) + '</b>' : '') + '<button id="save">Sign and save</button></div></div>';
   return h;
 }
-function render() {
-  var m = $('m'), chosen = FORM && C && C.planes.filter(function (x) { return x.id === FORM.aircraftId; })[0];
-  if (chosen && chosen.one && FORM.kind === 'dual') FORM.kind = '';
-  m.innerHTML = (MSG ? '<div class="alert">' + esc(MSG) + '</div>' : '') + (C ? queueHtml() + formHtml() + '<button class="lnk" id="again">Set up this phone again</button>' : setupHtml());
+/* Changes only its own line: drawing the form again while someone goes from a number to a button would lose the tap. */
+function live() {
+  var f = FORM, el = $('live'), lim = f.kind && KINDS[f.kind][1];
+  var v = (f.kind === 'dual' ? [f.difference] : [f.skip1 ? '' : f.vor1, f.skip2 || (chosen() || {}).one ? '' : f.vor2]).map(function (x) { return x.trim(); }).filter(Boolean);
+  var on = lim && v.length && v.every(function (x) { return NUM.test(x); }), bad = on && v.some(function (x) { return Math.abs(Number(x)) > lim; });
+  el.className = 'live' + (bad ? ' no' : '');
+  el.textContent = !on ? '' : bad ? 'Over the limit of ' + lim + '°. Save it anyway.' : 'Within the limit of ' + lim + '°';
+}
+function topHtml() { return [NOTE, MSG].map(function (x) { return x ? '<div class="alert">' + esc(x) + '</div>' : ''; }).join('') + (C ? queueHtml() : ''); }
+/* Changes what is above the form and leaves the form where it is on the screen: a tap would land on another button. */
+function hold(draw) {
+  var t = $('top'), f = $('form'), at = f.getBoundingClientRect().top, h = t.offsetHeight;
+  draw(); $('top').style.minHeight = h + 'px';
+  window.scrollBy(0, $('form').getBoundingClientRect().top - at);
+}
+/* The picked airplane, if the app has changed its receivers or taken it off since the form was drawn. */
+function changed() {
+  var p = C && FORM && chosen(), latest = p && C.planes.filter(function (x) { return x.id === p.id; })[0];
+  return p && (!latest || latest.one !== p.one) ? p : null;
+}
+/* now: there is something to tell them, so everything is drawn as it is and they see the top. */
+function render(now) {
+  if (!now && started() && $('form')) return hold(draw);
+  // A box on the screen is never dropped without a word: it could hold an error over the limit.
+  var p = changed();
+  if (p) { FORM.aircraftId = ''; NOTE = 'The app changed ' + p.tail + ' while you filled this in. Pick the airplane again and look at the errors' + (FORM.date ? '.' : ' and the date.'); }
+  LIST = C ? C.planes : []; draw();
+}
+function draw() {
+  var m = $('m');
+  if (FORM && C && FORM.aircraftId) {
+    // One receiver has no dual check. Back on an airplane with two, dual is filled in again.
+    var one = (chosen() || {}).one;
+    if (one && FORM.kind === 'dual') FORM.kind = '';
+    if (one) { FORM.skip1 = FORM.skip2 = false; FORM.vor2 = ''; }   // no box for these any more
+    if (!one && !FORM.kind) FORM.kind = 'dual';
+  }
+  m.innerHTML = '<div id="top">' + topHtml() + '</div>' + (C ? '<div id="form">' + formHtml() + '</div><button class="lnk" id="again">Set up this phone again</button>' : setupHtml());
   if (!C) { $('pair').onclick = pair; return; }
-  $('again').onclick = function () { if (confirm('Set up again? Checks not sent yet are lost.')) kv('config', null).then(function () { return kv('queue', []); }).then(function () { C = null; Q = []; render(); }); };
+  $('again').onclick = function () { if (confirm('Set up again? Checks not sent yet are lost.')) kv('config', null).then(function () { return kv('queue', []); }).then(function () { C = null; Q = []; FORM = null; NOTE = MSG = ''; render(true); }); };
   Object.keys(FORM).forEach(function (k) {
     var el = $(k);
     if (!el) return;
     if (el.type === 'checkbox') el.onchange = function () { FORM[k] = el.checked; render(); };
-    else if (el.tagName === 'SELECT') el.onchange = function () { FORM[k] = el.value; render(); };
-    else el.oninput = function () { FORM[k] = el.value; };
+    else el.oninput = function () { FORM[k] = el.value; live(); };
   });
+  [['plane', 'aircraftId'], ['kind', 'kind']].forEach(function (x) { m.querySelectorAll('[data-' + x[0] + ']').forEach(function (b) { b.onclick = function () { var v = b.dataset[x[0]]; FORM[x[1]] = x[0] === 'plane' && FORM.aircraftId === v ? '' : v; render(); }; }); });
+  if ($('redate')) $('redate').onclick = function () { DATING = true; render(); $('date').focus(); };
+  live();
   $('save').onclick = save;
 }
-function say(text) { MSG = text; render(); window.scrollTo(0, 0); }
+function say(text) { NOTE = text; render(true); window.scrollTo(0, 0); }
 
 /* ---- set up ---- */
 function pair() {
@@ -201,7 +278,7 @@ function pair() {
     .then(function (jwk) { return post({ do: 'pair', code: code, key: jwk.n }); })
     .then(function (r) {
       if (!r.ok) return say(r.error);
-      C = { phoneId: r.phoneId, name: r.name, planes: r.planes, key: pairKeys.privateKey }; Q = []; FORM = blank(); MSG = '';
+      C = { phoneId: r.phoneId, name: r.name, planes: r.planes, key: pairKeys.privateKey }; Q = []; FORM = blank();
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       return kv('config', C).then(function () { return kv('queue', Q); }).then(render);
     })
@@ -210,7 +287,7 @@ function pair() {
 
 /* ---- sign and save ---- */
 function problem(f, p) {
-  var num = /^[-+]?(\d+(\.\d)?|\.\d)$/, today = day();
+  var today = day();
   if (!p) return 'Pick the airplane.';
   if (!f.date) return 'Enter the date of the check.';
   if (f.date > today) return 'The date is in the future. Enter the day the check was made.';
@@ -221,25 +298,24 @@ function problem(f, p) {
   if (!KINDS[f.kind]) return 'Pick the type of check.';
   var need = f.kind === 'dual' ? ['difference'] : p.one ? ['vor1'] : [1, 2].filter(function (n) { return !f['skip' + n]; }).map(function (n) { return 'vor' + n; });
   if (!need.length) return 'Enter the error of at least one VOR.';
-  if (need.some(function (k) { return !num.test(f[k].trim()); })) return 'Enter each error in degrees, with one decimal at most, such as 2 or 2.5.';
-  if (!f.signed) return 'Check the signature box first.';
+  if (need.some(function (k) { return !NUM.test(f[k].trim()); })) return 'Enter each error in degrees, with one decimal at most, such as 2 or 2.5.';
   return '';
 }
 function save() {
   if (newDay()) return window.scrollTo(0, 0);
-  var f = FORM, p = C.planes.filter(function (x) { return x.id === f.aircraftId; })[0];
-  if (p && p.one && f.kind === 'dual') f.kind = '';
+  if (changed()) { render(true); return window.scrollTo(0, 0); }
+  var f = FORM, p = chosen();
   var bad = problem(f, p);
   if (bad) return say(bad);
   if (BUSY) return;
   BUSY = true;
   var dual = f.kind === 'dual';
   var c = { request: 'r' + Date.now().toString(36) + '-' + b64(crypto.getRandomValues(new Uint8Array(9))), aircraftId: p.id, date: f.date, kind: f.kind, place: f.place.trim(),
-    vor1: dual || f.skip1 ? '' : f.vor1.trim(), vor2: dual || p.one || f.skip2 ? '' : f.vor2.trim(), skip1: !dual && !p.one && f.skip1, skip2: !dual && !p.one && f.skip2, difference: dual ? f.difference.trim() : '', signedAt: new Date().toISOString() };
+    vor1: dual || f.skip1 ? '' : f.vor1.trim(), vor2: dual || p.one || f.skip2 ? '' : f.vor2.trim(), skip1: !dual && !p.one && f.skip1, skip2: !dual && !p.one && f.skip2, difference: dual ? f.difference.trim() : '', signedAt: new Date().toISOString(), words: SIGN };
   crypto.subtle.sign('RSASSA-PKCS1-v1_5', C.key, new TextEncoder().encode(textOf(C.phoneId, c))).then(function (sig) {
     // On the phone before anything is sent.
     return change(function (q) { return q.concat([{ check: c, signature: b64(sig), tail: p.tail, state: 'saved', reason: '' }]); });
-  }).then(function () { FORM = blank(); MSG = ''; render(); window.scrollTo(0, 0); send(); })
+  }).then(function () { FORM = blank(); render(); window.scrollTo(0, 0); send(); })
     .catch(function () { say('This phone couldn\'t save the check. Write it down and log it in VOR Checks.'); })
     .finally(function () { BUSY = false; });
 }
@@ -248,8 +324,9 @@ function save() {
 function change(f) { return kv('queue').then(function (q) { Q = f(q || []); return kv('queue', Q); }); }
 
 /* ---- send ---- */
-var SENDING = null;
+var SENDING = null, AGAIN = false;
 function send() {
+  if (SENDING) AGAIN = true;   // signed while an earlier answer was on its way
   if (SENDING || !C) return SENDING;
   var mark = function (request, state, reason) {
     return change(function (q) { return q.map(function (x) { return x.check.request === request ? Object.assign({}, x, { state: state, reason: reason || '' }) : x; }); });
@@ -274,8 +351,10 @@ function send() {
     });
   }).catch(function () { /* no signal: tried again when the page is next opened */ }).then(function () {
     SENDING = null;
-    // Never takes the screen from someone who is typing.
-    if (!document.activeElement || !/INPUT|SELECT/.test(document.activeElement.tagName)) render();
+    // While someone fills in the form, only what is above it changes.
+    if ($('form') && (started() || (document.activeElement && document.activeElement.tagName === 'INPUT'))) hold(function () { $('top').innerHTML = topHtml(); });
+    else if (C) render();   // not over a setup code being typed
+    if (AGAIN) { AGAIN = false; return send(); }
   });
   return SENDING;
 }
