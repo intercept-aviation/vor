@@ -281,6 +281,7 @@ function say(text) { NOTE = text; render(true); window.scrollTo(0, 0); }
 /* The taps that add this page to an iPhone's Home Screen, in the browser it is open in. */
 function homeSteps(ua) {
   var last = '<li>Scroll down and tap <b>Add to Home Screen</b>. Not there? Tap <b>View More</b>.</li>';
+  if (/FxiOS/.test(ua)) return '<li>Tap the <b>menu</b> button, then <b>Share</b>.</li>' + last + '<li>Tap <b>Add</b>.</li>';
   if (/CriOS/.test(ua)) return '<li>Tap <b>Share</b> (the square with an arrow) at the right of the address bar.</li>' + last + '<li>Tap <b>Add</b>.</li>';
   return '<li>Tap <b>\u2022\u2022\u2022</b> next to the address bar, then <b>Share</b>. (If you see the square with an arrow, just tap it.)</li>' + last + '<li>Leave <b>Open as Web App</b> on and tap <b>Add</b>.</li>';
 }
