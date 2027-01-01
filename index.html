@@ -171,9 +171,12 @@ function over(c) {
 function setupHtml() {
   // In an iPhone's browser nothing can be set up: the icon keeps its own storage. So it says how to make the icon.
   // On an iPhone only the Home Screen icon says standalone is true: another browser or an app's own browser may say nothing.
-  if (navigator.standalone === false || (/iPhone|iPad/.test(navigator.userAgent) && navigator.standalone !== true)) return '<div class="card"><h2>First, add the VOR icon</h2><ol class="steps"><li>Tap <b>\u2022\u2022\u2022</b> next to the address bar, then <b>Share</b>. (If you see the square with an arrow, just tap it.)</li><li>Scroll down and tap <b>Add to Home Screen</b>. Not there? Tap <b>View More</b>.</li><li>Leave <b>Open as Web App</b> on and tap <b>Add</b>.</li><li>Open the new <b>VOR Checks</b> icon and tap <b>Paste code</b>.</li></ol>' + GET + '<p class="muted">No "Add to Home Screen"? Open this page in Safari. You can close it after that.</p></div>';
-  return '<div class="card"><h2>Set up this phone</h2><p class="muted">Needs signal, once.</p>' +
-    '<button id="paste">Paste code</button><p class="muted">If your iPhone shows a Paste bubble, tap it.</p><label for="code">Or type the code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" value="' + esc(TYPED) + '"><button id="pair">Set up</button>' + GET +
+  var ua = navigator.userAgent, iphone = navigator.standalone === false || (/iPhone|iPad/.test(ua) && navigator.standalone !== true);
+  if (iphone) return '<div class="card"><h2>First, add the VOR icon</h2><ol class="steps">' + homeSteps(ua) + '<li>Open the new <b>VOR Checks</b> icon and tap <b>Paste code</b>.</li></ol>' + GET + '<p class="muted">No "Add to Home Screen"? Open this page in Safari or Chrome. You can close it after that.</p></div>';
+  // An Android icon shares the browser's storage, so the phone can be set up here too.
+  var add = /Android/.test(ua) && !matchMedia('(display-mode: standalone)').matches ? '<div class="card"><h2>Add the VOR icon</h2><ol class="steps"><li>Tap <b>\u22ee</b> at the top right.</li><li>Tap <b>Add to Home screen</b> (it may say <b>Install app</b>).</li><li>Tap <b>Install</b> or <b>Add</b>.</li></ol></div>' : '';
+  return add + '<div class="card"><h2>Set up this phone</h2><p class="muted">Needs signal, once.</p>' +
+    '<button id="paste">Paste code</button><p class="muted">If your phone asks to paste, tap Paste or Allow.</p><label for="code">Or type the code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" value="' + esc(TYPED) + '"><button id="pair">Set up</button>' + GET +
     '<p class="muted">Keep a passcode on your phone: whoever can unlock it can sign as you.</p></div>';
 }
 function queueHtml() {
@@ -275,6 +278,12 @@ function draw() {
 function say(text) { NOTE = text; render(true); window.scrollTo(0, 0); }
 
 /* ---- set up ---- */
+/* The taps that add this page to an iPhone's Home Screen, in the browser it is open in. */
+function homeSteps(ua) {
+  var last = '<li>Scroll down and tap <b>Add to Home Screen</b>. Not there? Tap <b>View More</b>.</li>';
+  if (/CriOS/.test(ua)) return '<li>Tap <b>Share</b> (the square with an arrow) at the right of the address bar.</li>' + last + '<li>Tap <b>Add</b>.</li>';
+  return '<li>Tap <b>\u2022\u2022\u2022</b> next to the address bar, then <b>Share</b>. (If you see the square with an arrow, just tap it.)</li>' + last + '<li>Leave <b>Open as Web App</b> on and tap <b>Add</b>.</li>';
+}
 /* One tap with the code copied from VOR Checks. A phone that won't hand over what was copied still takes it in the box. */
 function paste() {
   var by = function () { say('Press and hold the code box, then tap Paste.'); };
